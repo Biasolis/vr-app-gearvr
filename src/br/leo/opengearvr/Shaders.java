@@ -5,7 +5,7 @@ package br.leo.opengearvr;
  * Mundo: X direita, Y frente, Z para cima, em metros, cabeça na origem.
  */
 final class Shaders {
-    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, BROWSER = 12, AR = 13, COUNT = 14;
+    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, BROWSER = 12, AR = 13, MONITOR = 14, COUNT = 15;
 
     static final String VERTEX =
             "attribute vec2 p; varying vec2 uv; void main(){ uv=p; gl_Position=vec4(p,0.,1.); }";
@@ -407,6 +407,18 @@ final class Shaders {
             + "    if(m.x>=0.0){ vec4 c=texture2D(menu,m); col=mix(col,c.rgb,c.a); } }\n"
             + "  return col; }\n";
 
+    // Monitor do PC: tela 16:9 grande num ambiente escuro, com o aviso de situação.
+    private static final String MONITOR_SCENE =
+            "uniform sampler2D menu; uniform float live, notice;\n"
+            + "vec3 scene(vec3 ro, vec3 rd){\n"
+            + "  vec3 col=mix(vec3(0.015,0.018,0.03), vec3(0.05,0.065,0.11), clamp(rd.z+0.3,0.0,1.0));\n"
+            + "  if(panel(ro,rd,vec3(0.0,2.61,0.15),vec2(4.48,2.555)).x>=0.0) col=vec3(0.008);\n"
+            + "  vec2 k=panel(ro,rd,vec3(0.0,2.6,0.15),vec2(4.4,2.475));\n"
+            + "  if(k.x>=0.0 && live>0.5) col=movieAt(k);\n"
+            + "  if(notice>0.5){ vec2 n=panel(ro,rd,vec3(0.0,2.3,0.15),vec2(2.2,0.825));\n"
+            + "    if(n.x>=0.0){ vec4 c=texture2D(menu,n); col=mix(col,c.rgb,c.a); } }\n"
+            + "  return col; }\n";
+
     static String fragment(int mode) {
         switch (mode) {
             case CINEMA:
@@ -431,6 +443,8 @@ final class Shaders {
                 return SCREEN + HEADER + VIDEO + BROWSER_SCENE + MAIN;
             case AR:
                 return SCREEN + HEADER + VIDEO + AR_SCENE + MAIN;
+            case MONITOR:
+                return SCREEN + HEADER + VIDEO + MONITOR_SCENE + MAIN;
             case SPLASH:
                 return HEADER + SPLASH_SCENE + MAIN.replace("col=mix(col, vec3(0.0), 0.7", "col=mix(col, vec3(0.0), 0.0")
                         .replace("1.0-smoothstep(0.008,0.011,m)", "0.0");
