@@ -5,7 +5,7 @@ package br.leo.opengearvr;
  * Mundo: X direita, Y frente, Z para cima, em metros, cabeça na origem.
  */
 final class Shaders {
-    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, COUNT = 12;
+    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, BROWSER = 12, COUNT = 13;
 
     static final String VERTEX =
             "attribute vec2 p; varying vec2 uv; void main(){ uv=p; gl_Position=vec4(p,0.,1.); }";
@@ -370,6 +370,25 @@ final class Shaders {
             + "    if(k.x>=0.0){ vec4 c=texture2D(menu,k); col=mix(col,c.rgb,c.a); } }\n"
             + "  return col; }\n";
 
+    // Navegador: sala escura, a página numa tela grande, painel de botões ou teclado.
+    private static final String BROWSER_SCENE =
+            "uniform sampler2D menu; uniform vec4 bar; uniform float barHeight; uniform vec2 pointer;\n"
+            + "vec3 scene(vec3 ro, vec3 rd){\n"
+            + "  vec3 col=mix(vec3(0.03,0.035,0.06), vec3(0.07,0.09,0.16), clamp(rd.z+0.3,0.0,1.0));\n"
+            + "  if(rd.z<0.0){ float t=(-1.6-ro.z)/rd.z; vec2 g=(ro+rd*t).xy;\n"
+            + "    float l=max(step(0.98,fract(g.x)),step(0.98,fract(g.y)));\n"
+            + "    col=mix(col, vec3(0.14,0.2,0.34), l*exp(-t*0.12)); }\n"
+            + "  float sy=" + Browser.SCREEN_Y + "; vec3 sc=vec3(0.0,sy," + Browser.SCREEN_Z + ");\n"
+            + "  vec2 sz=vec2(" + Browser.SCREEN_W + "," + Browser.SCREEN_H + ");\n"
+            + "  if(panel(ro,rd,sc+vec3(0.0,0.01,0.0),sz+0.08).x>=0.0) col=vec3(0.01);\n"
+            + "  vec2 k=panel(ro,rd,sc,sz);\n"
+            + "  if(k.x>=0.0){ col=movieAt(k);\n"
+            + "    if(pointer.x>=0.0){ float d=length((k-pointer)*sz);\n"
+            + "      col=mix(col, vec3(0.1,0.9,0.5), 1.0-smoothstep(0.004,0.007,abs(d-0.03))); } }\n"
+            + "  vec2 b=panel(ro,rd,bar.xyz,vec2(bar.w,barHeight));\n"
+            + "  if(b.x>=0.0){ vec4 c=texture2D(menu,b); col=mix(col,c.rgb,c.a); }\n"
+            + "  return col; }\n";
+
     static String fragment(int mode) {
         switch (mode) {
             case CINEMA:
@@ -390,6 +409,8 @@ final class Shaders {
                 return HEADER + QUIZ_SCENE + MAIN;
             case ISLAND:
                 return HEADER + ISLAND_SCENE + MAIN;
+            case BROWSER:
+                return SCREEN + HEADER + VIDEO + BROWSER_SCENE + MAIN;
             case SPLASH:
                 return HEADER + SPLASH_SCENE + MAIN.replace("col=mix(col, vec3(0.0), 0.7", "col=mix(col, vec3(0.0), 0.0")
                         .replace("1.0-smoothstep(0.008,0.011,m)", "0.0");

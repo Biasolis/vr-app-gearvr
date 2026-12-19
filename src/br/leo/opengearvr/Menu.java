@@ -22,10 +22,10 @@ import java.util.List;
 final class Menu {
     static final int WIDTH = 1536, HEIGHT = 1280;
     static final float PANEL_W = 2.8f, PANEL_H = PANEL_W * HEIGHT / WIDTH, PANEL_Z = -0.2f, DIST = 2.1f;
-    static final int DOCK = 100;          // índices 100..102 são os botões da barra
+    static final int DOCK = 100;          // índices 100..103 são os botões da barra
     private static final int PER_PAGE = 9, TOP = 160, TILE_W = 460, TILE_H = 220, GAP = 24, LEFT = 54;
-    private static final int DOCK_Y = 1085, DOCK_R = 72, DOCK_STEP = 280;
-    private static final String[] DOCK_NAMES = {"Página inicial", "Biblioteca", "Ajustes"};
+    private static final int DOCK_Y = 1085, DOCK_R = 72, DOCK_STEP = 260;
+    private static final String[] DOCK_NAMES = {"Página inicial", "Biblioteca", "Navegador", "Ajustes"};
 
     static final int RED = 0xFFE0283C, PURPLE = 0xFF8E2C9E, BLUE = 0xFF1291D0, GREEN = 0xFF1F8F63,
             ORANGE = 0xFFD97A1C, DARK = 0xFF232B3D;
@@ -39,7 +39,7 @@ final class Menu {
     private final List<Tile> tiles = new ArrayList<>();
     private String title = "";
     private int page, section;
-    final Runnable[] dock = new Runnable[3];
+    final Runnable[] dock = new Runnable[4];
 
     void clear(String newTitle, int newSection) {
         title = newTitle;
@@ -75,8 +75,8 @@ final class Menu {
         float t = DIST / forward[1];
         float x = (forward[0] * t / PANEL_W + 0.5f) * WIDTH;
         float y = (0.5f - (forward[2] * t - PANEL_Z) / PANEL_H) * HEIGHT;
-        for (int i = 0; i < 3; i++) {
-            float cx = WIDTH / 2f + (i - 1) * DOCK_STEP;
+        for (int i = 0; i < 4; i++) {
+            float cx = WIDTH / 2f + (i - 1.5f) * DOCK_STEP;
             if (Math.abs(x - cx) < 120 && y > DOCK_Y - DOCK_R - 10 && y < DOCK_Y + DOCK_R + 70) return DOCK + i;
         }
         int col = (int) Math.floor((x - LEFT) / (TILE_W + GAP));
@@ -134,8 +134,8 @@ final class Menu {
         }
 
         // barra inferior
-        for (int i = 0; i < 3; i++) {
-            float cx = WIDTH / 2f + (i - 1) * DOCK_STEP;
+        for (int i = 0; i < 4; i++) {
+            float cx = WIDTH / 2f + (i - 1.5f) * DOCK_STEP;
             boolean on = hover == DOCK + i, current = section == i;
             p.setColor(on ? 0xFFEDEDED : current ? 0xFF8C8C8C : 0xE0141416);
             c.drawCircle(cx, DOCK_Y, on ? DOCK_R + 8 : DOCK_R, p);
@@ -177,6 +177,11 @@ final class Menu {
             path.lineTo(x + 36, y - 30);
             path.lineTo(x, y - 20);
             path.lineTo(x, y + 32);
+        } else if (which == 2) {                       // globo
+            path.addCircle(x, y, 34, Path.Direction.CW);
+            path.addOval(x - 15, y - 34, x + 15, y + 34, Path.Direction.CW);
+            path.moveTo(x - 34, y);
+            path.lineTo(x + 34, y);
         } else {
             for (int i = -1; i <= 1; i++) {
                 path.moveTo(x - 32, y + i * 22);

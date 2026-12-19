@@ -107,6 +107,13 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     private final Targets targets = new Targets();
     private final Quiz quiz = new Quiz();
     private final Island island = new Island();
+    private final Browser browser = new Browser(this);
+    private SurfaceTexture webTexture;
+    private Surface webSurface;
+    private boolean webWaiting;              // navegador pedido antes de a superfície existir
+    private volatile boolean webFrame;
+    private int webTex;
+    private final float[] webMatrix = new float[16];
     private boolean padDown, zooming;
     private ToneGenerator tone;
 
@@ -153,7 +160,8 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         setContentView(view);
         menu.dock[0] = this::showHome;
         menu.dock[1] = this::showLibrary;
-        menu.dock[2] = this::showSettings;
+        menu.dock[2] = this::showBrowser;
+        menu.dock[3] = this::showSettings;
         mode = Shaders.SPLASH;
         registerReceiver(detach, new IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED));
         onNewIntent(getIntent());
@@ -182,6 +190,11 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         else if (screen.equals("alvo")) showTargets();
         else if (screen.equals("quiz")) showQuiz();
         else if (screen.equals("ilha")) showIsland();
+        else if (screen.equals("web")) showBrowser();
+        else if (screen.equals("webteclado")) {
+            showBrowser();
+            view.postDelayed(browser::previewKeyboard, 1500);
+        }
         else if (screen.equals("ilhajogar")) {
             showIsland();
             island.tap();
@@ -220,6 +233,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     @Override
     protected void onDestroy() {
         unregisterReceiver(detach);
+        browser.close();
         stopVideo();
         super.onDestroy();
     }
@@ -240,6 +254,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         super.onResume();
         view.onResume();
         resumed = true;
+        if (worn) browser.resume();
         if (worn) startSensors();
     }
 
@@ -248,6 +263,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         resumed = false;
         stopSensors();
         if (player != null && player.isPlaying()) player.pause();
+        browser.pause();
         view.onPause();
         super.onPause();
     }
@@ -255,6 +271,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     // ---------- Telas ----------
 
     private void open(int newMode, Runnable back) {
+        if (newMode != Shaders.BROWSER && browser.isOpen()) browser.close();
         // O launcher sempre surge na direção para onde o usuário está olhando.
         if (newMode == Shaders.HOME && mode != Shaders.HOME) recenter = true;
         askAdjust = false;
@@ -303,11 +320,19 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     private void showSettings() {
         stopVideo();
         synchronized (menu) {
-            menu.clear("Ajustes", 2);
+            menu.clear("Ajustes", 3);
             menu.add("Recentralizar", Menu.DARK, this::align);
             menu.add("Sair do VRApp", Menu.DARK, () -> confirmExit = true);
         }
         open(Shaders.HOME, this::showHome);
+    }
+
+    private void showBrowser() {
+        stopVideo();
+        open(Shaders.BROWSER, this::showHome);
+        align();
+        if (webSurface == null) webWaiting = true;
+        else browser.open(webSurface);
     }
 
     private void showIsland() {
@@ -574,12 +599,14 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             // Espera o headset assentar no rosto e alinha de novo.
             handler.postDelayed(align, 900);
             if (player != null) player.start();
+            browser.resume();
             view.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             handler.removeCallbacks(align);
             stopSensors();
             if (player != null && player.isPlaying()) player.pause();
+            browser.pause();
             confirmExit = false;
             view.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
             view.requestRender();
@@ -633,7 +660,8 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             padX += dx;
             padY += dy;
             if (mode == Shaders.ISLAND && Math.hypot(padX, padY) > 25) island.drag(padX, padY);
-            if (mode != Shaders.HOME && mode != Shaders.TARGET && mode != Shaders.QUIZ && mode != Shaders.ISLAND && !zooming && Math.abs(padY) > 40
+            if (mode == Shaders.BROWSER && !confirmExit) browser.drag(padX, padY);
+            if (mode != Shaders.HOME && mode != Shaders.TARGET && mode != Shaders.QUIZ && mode != Shaders.ISLAND && mode != Shaders.BROWSER && !zooming && Math.abs(padY) > 40
                     && Math.abs(padY) > 1.5f * Math.abs(padX)) {
                 zooming = true;
                 dy = padY;
@@ -642,6 +670,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         } else if (action == MotionEvent.ACTION_UP && padDown) {
             padDown = false;
             island.release();
+            if (mode == Shaders.BROWSER && browser.release(padX, padY)) return true;
             boolean tap = Math.abs(padX) < 80 && Math.abs(padY) < 80;
             if (confirmExit) {
                 if (tap) finish();
@@ -667,6 +696,8 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
                 action = menu.action(hover);
             }
             if (action != null) action.run();
+        } else if (mode == Shaders.BROWSER) {
+            browser.tap();
         } else if (mode == Shaders.ISLAND) {
             island.tap();
         } else if (mode == Shaders.QUIZ) {
@@ -711,6 +742,8 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         } else if (askAdjust) {
             askAdjust = false;
             adjustRefused = true;          // só pergunta de novo depois de olhar para o launcher
+        } else if (mode == Shaders.BROWSER && browser.back()) {
+            return;
         } else if (mode == Shaders.SOLAR && solar.back()) {
             return;
         } else if (parent != null) {
@@ -797,6 +830,19 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         movieTexture.setOnFrameAvailableListener(t -> frameAvailable = true);
         Surface surface = new Surface(movieTexture);
         Matrix.setIdentityM(movieMatrix, 0);
+        webTex = texture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES);
+        webTexture = new SurfaceTexture(webTex);
+        webTexture.setDefaultBufferSize(Browser.WIDTH, Browser.HEIGHT);
+        webTexture.setOnFrameAvailableListener(t -> webFrame = true);
+        Surface page = new Surface(webTexture);
+        Matrix.setIdentityM(webMatrix, 0);
+        handler.post(() -> {
+            webSurface = page;
+            if (webWaiting) {
+                webWaiting = false;
+                browser.open(page);
+            }
+        });
         coaster.init();
         menuDirty = true;
         handler.post(() -> {
@@ -959,6 +1005,11 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             movieTexture.updateTexImage();
             movieTexture.getTransformMatrix(movieMatrix);
         }
+        if (webFrame) {
+            webFrame = false;
+            webTexture.updateTexImage();
+            webTexture.getTransformMatrix(webMatrix);
+        }
         Bitmap photo = pendingPhoto;
         if (photo != null) {
             pendingPhoto = null;
@@ -1029,6 +1080,16 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             }
         }
 
+        if (current == Shaders.BROWSER) {
+            Bitmap bar = browser.update(f);
+            if (bar != null) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, menuTex);
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bar, 0);
+                bar.recycle();
+            }
+        }
+
         int program = programs[current];
         GLES20.glUseProgram(program);
         GLES20.glUniform3fv(at(program, "R"), 1, r, 0);
@@ -1083,6 +1144,16 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             GLES20.glUniform1fv(at(program, "kind"), Island.BALLS, island.kind, 0);
             GLES20.glUniform2fv(at(program, "heading"), 1, island.heading, 0);
             GLES20.glUniform4fv(at(program, "label"), 1, island.label, 0);
+        }
+
+        if (current == Shaders.BROWSER) {
+            // a página entra no lugar do vídeo
+            bind(2, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, webTex);
+            GLES20.glUniformMatrix4fv(at(program, "movieMatrix"), 1, false, webMatrix, 0);
+            GLES20.glUniform4fv(at(program, "bar"), 1, browser.panel, 0);
+            GLES20.glUniform1f(at(program, "barHeight"), browser.panelHeight);
+            GLES20.glUniform2fv(at(program, "pointer"), 1, browser.cursor, 0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         }
 
         GLES20.glEnableVertexAttribArray(0);
