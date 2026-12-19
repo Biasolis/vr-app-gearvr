@@ -974,6 +974,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             r = new float[]{1, 0, 0};
             u = new float[]{0, 0, 1};
             f = new float[]{0, 1, 0};
+            panelTilt = 0;
         }
 
         int current = mode;
