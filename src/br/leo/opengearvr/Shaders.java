@@ -5,7 +5,7 @@ package br.leo.opengearvr;
  * Mundo: X direita, Y frente, Z para cima, em metros, cabeça na origem.
  */
 final class Shaders {
-    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, BROWSER = 12, COUNT = 13;
+    static final int HOME = 0, CINEMA = 1, LOUNGE = 2, OPEN_AIR = 3, PHOTO = 4, VIDEO360 = 5, SPLASH = 6, WORLD = 7, SOLAR = 8, TARGET = 9, QUIZ = 10, ISLAND = 11, BROWSER = 12, AR = 13, COUNT = 14;
 
     static final String VERTEX =
             "attribute vec2 p; varying vec2 uv; void main(){ uv=p; gl_Position=vec4(p,0.,1.); }";
@@ -389,6 +389,24 @@ final class Shaders {
             + "  if(b.x>=0.0){ vec4 c=texture2D(menu,b); col=mix(col,c.rgb,c.a); }\n"
             + "  return col; }\n";
 
+    // Realidade aumentada: câmera traseira presa à cabeça e, se pedido, o menu no ambiente.
+    private static final String AR_SCENE =
+            "uniform sampler2D menu; uniform vec2 lens; uniform float flip, menuOn, tilt;\n"
+            + "vec3 scene(vec3 ro, vec3 rd){\n"
+            + "  vec3 v=vec3(dot(rd,R),dot(rd,U),dot(rd,F));\n"
+            + "  vec2 k=v.xy/v.z/lens*0.5+0.5;\n"
+            + "  vec3 col=vec3(0.0);\n"
+            + "  if(k.x>=0.0&&k.x<=1.0&&k.y>=0.0&&k.y<=1.0){\n"
+            // a imagem chega em pé para o aparelho na vertical; aqui ele está deitado
+            + "    vec2 q=flip>0.5 ? vec2(1.0-k.y,k.x) : vec2(k.y,1.0-k.x);\n"
+            + "    col=texture2D(movie,(movieMatrix*vec4(q,0.0,1.0)).xy).rgb; }\n"
+            + "  if(menuOn>0.5){ float cs=cos(tilt), sn=sin(tilt);\n"
+            + "    vec3 pr=vec3(rd.x, rd.y*cs+rd.z*sn, rd.z*cs-rd.y*sn);\n"
+            + "    vec2 m=panel(vec3(0.0),pr,vec3(0.0," + Menu.DIST + "," + Menu.PANEL_Z + "),vec2("
+            + Menu.PANEL_W + "," + Menu.PANEL_H + "));\n"
+            + "    if(m.x>=0.0){ vec4 c=texture2D(menu,m); col=mix(col,c.rgb,c.a); } }\n"
+            + "  return col; }\n";
+
     static String fragment(int mode) {
         switch (mode) {
             case CINEMA:
@@ -411,6 +429,8 @@ final class Shaders {
                 return HEADER + ISLAND_SCENE + MAIN;
             case BROWSER:
                 return SCREEN + HEADER + VIDEO + BROWSER_SCENE + MAIN;
+            case AR:
+                return SCREEN + HEADER + VIDEO + AR_SCENE + MAIN;
             case SPLASH:
                 return HEADER + SPLASH_SCENE + MAIN.replace("col=mix(col, vec3(0.0), 0.7", "col=mix(col, vec3(0.0), 0.0")
                         .replace("1.0-smoothstep(0.008,0.011,m)", "0.0");

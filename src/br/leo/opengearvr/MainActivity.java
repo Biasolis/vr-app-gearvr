@@ -107,6 +107,11 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     private final Targets targets = new Targets();
     private final Quiz quiz = new Quiz();
     private final Island island = new Island();
+    private final Passthrough passthrough = new Passthrough(this);
+    private SurfaceTexture cameraTexture;
+    private volatile boolean cameraFrame, arMenu;
+    private int cameraTex;
+    private final float[] cameraMatrix = new float[16];
     private final Browser browser = new Browser(this);
     private SurfaceTexture webTexture;
     private Surface webSurface;
@@ -191,6 +196,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         else if (screen.equals("quiz")) showQuiz();
         else if (screen.equals("ilha")) showIsland();
         else if (screen.equals("web")) showBrowser();
+        else if (screen.equals("ar")) showAr();
         else if (screen.equals("webteclado")) {
             showBrowser();
             view.postDelayed(browser::previewKeyboard, 1500);
@@ -234,6 +240,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
     protected void onDestroy() {
         unregisterReceiver(detach);
         browser.close();
+        passthrough.close();
         stopVideo();
         super.onDestroy();
     }
@@ -255,6 +262,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         view.onResume();
         resumed = true;
         if (worn) browser.resume();
+        openCamera();
         if (worn) startSensors();
     }
 
@@ -264,6 +272,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         stopSensors();
         if (player != null && player.isPlaying()) player.pause();
         browser.pause();
+        passthrough.close();
         view.onPause();
         super.onPause();
     }
@@ -272,6 +281,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
 
     private void open(int newMode, Runnable back) {
         if (newMode != Shaders.BROWSER && browser.isOpen()) browser.close();
+        if (newMode != Shaders.AR) passthrough.close();
         // O launcher sempre surge na direção para onde o usuário está olhando.
         if (newMode == Shaders.HOME && mode != Shaders.HOME) recenter = true;
         askAdjust = false;
@@ -298,6 +308,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             menu.add("Tiro ao alvo", Menu.ORANGE, this::showTargets);
             menu.add("Perguntas", Menu.BLUE, this::showQuiz);
             menu.add("Ilha das moedas", Menu.GREEN, this::showIsland);
+            menu.add("Realidade aumentada", Menu.BLUE, this::showAr);
         }
         open(Shaders.HOME, null);
     }
@@ -333,6 +344,39 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         align();
         if (webSurface == null) webWaiting = true;
         else browser.open(webSurface);
+    }
+
+    private void showAr() {
+        stopVideo();
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 2);
+        }
+        arMenu = false;
+        open(Shaders.AR, this::showHome);
+        align();
+        openCamera();
+    }
+
+    private void openCamera() {
+        if (mode == Shaders.AR && cameraTexture != null && resumed && worn) passthrough.open(cameraTexture);
+    }
+
+    // Menu flutuando sobre o mundo real.
+    private void toggleArMenu() {
+        arMenu = !arMenu;
+        if (!arMenu) return;
+        synchronized (menu) {
+            menu.clear("Realidade aumentada", 0);
+            menu.add("Trocar de câmera", Menu.BLUE, () -> {
+                passthrough.next();
+                openCamera();
+            });
+            menu.add("Ocultar menu", Menu.DARK, () -> arMenu = false);
+            menu.add("Sair", Menu.RED, this::showHome);
+        }
+        hover = -1;
+        menuDirty = true;
+        recenter = true;
     }
 
     private void showIsland() {
@@ -596,6 +640,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         if (on) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (resumed) startSensors();
+            openCamera();
             // Espera o headset assentar no rosto e alinha de novo.
             handler.postDelayed(align, 900);
             if (player != null) player.start();
@@ -607,6 +652,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             stopSensors();
             if (player != null && player.isPlaying()) player.pause();
             browser.pause();
+            passthrough.close();
             confirmExit = false;
             view.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
             view.requestRender();
@@ -661,7 +707,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             padY += dy;
             if (mode == Shaders.ISLAND && Math.hypot(padX, padY) > 25) island.drag(padX, padY);
             if (mode == Shaders.BROWSER && !confirmExit) browser.drag(padX, padY);
-            if (mode != Shaders.HOME && mode != Shaders.TARGET && mode != Shaders.QUIZ && mode != Shaders.ISLAND && mode != Shaders.BROWSER && !zooming && Math.abs(padY) > 40
+            if (mode != Shaders.HOME && mode != Shaders.TARGET && mode != Shaders.QUIZ && mode != Shaders.ISLAND && mode != Shaders.BROWSER && mode != Shaders.AR && !zooming && Math.abs(padY) > 40
                     && Math.abs(padY) > 1.5f * Math.abs(padX)) {
                 zooming = true;
                 dy = padY;
@@ -696,6 +742,13 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
                 action = menu.action(hover);
             }
             if (action != null) action.run();
+        } else if (mode == Shaders.AR) {
+            Runnable action = null;
+            synchronized (menu) {
+                if (arMenu && hover >= 0) action = menu.action(hover);
+            }
+            if (action != null) action.run();
+            else toggleArMenu();
         } else if (mode == Shaders.BROWSER) {
             browser.tap();
         } else if (mode == Shaders.ISLAND) {
@@ -742,6 +795,8 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         } else if (askAdjust) {
             askAdjust = false;
             adjustRefused = true;          // só pergunta de novo depois de olhar para o launcher
+        } else if (mode == Shaders.AR && arMenu) {
+            arMenu = false;
         } else if (mode == Shaders.BROWSER && browser.back()) {
             return;
         } else if (mode == Shaders.SOLAR && solar.back()) {
@@ -836,6 +891,11 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
         webTexture.setOnFrameAvailableListener(t -> webFrame = true);
         Surface page = new Surface(webTexture);
         Matrix.setIdentityM(webMatrix, 0);
+        cameraTex = texture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES);
+        cameraTexture = new SurfaceTexture(cameraTex);
+        cameraTexture.setOnFrameAvailableListener(t -> cameraFrame = true);
+        Matrix.setIdentityM(cameraMatrix, 0);
+        handler.post(this::openCamera);
         handler.post(() -> {
             webSurface = page;
             if (webWaiting) {
@@ -1011,6 +1071,11 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             webTexture.updateTexImage();
             webTexture.getTransformMatrix(webMatrix);
         }
+        if (cameraFrame) {
+            cameraFrame = false;
+            cameraTexture.updateTexImage();
+            cameraTexture.getTransformMatrix(cameraMatrix);
+        }
         Bitmap photo = pendingPhoto;
         if (photo != null) {
             pendingPhoto = null;
@@ -1018,7 +1083,7 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, photoTex);
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, photo, 0);
         }
-        if (current == Shaders.HOME) {
+        if (current == Shaders.HOME || current == Shaders.AR && arMenu) {
             synchronized (menu) {
                 int h = menu.hit(onPanel);
                 if (h != hover) {
@@ -1154,6 +1219,15 @@ public class MainActivity extends Activity implements SensorEventListener, GLSur
             GLES20.glUniform4fv(at(program, "bar"), 1, browser.panel, 0);
             GLES20.glUniform1f(at(program, "barHeight"), browser.panelHeight);
             GLES20.glUniform2fv(at(program, "pointer"), 1, browser.cursor, 0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        }
+
+        if (current == Shaders.AR) {
+            bind(2, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTex);
+            GLES20.glUniformMatrix4fv(at(program, "movieMatrix"), 1, false, cameraMatrix, 0);
+            GLES20.glUniform2fv(at(program, "lens"), 1, passthrough.view, 0);
+            GLES20.glUniform1f(at(program, "flip"), flipped ? 1f : 0f);
+            GLES20.glUniform1f(at(program, "menuOn"), arMenu ? 1f : 0f);
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         }
 
