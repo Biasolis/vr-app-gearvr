@@ -102,6 +102,10 @@ O pacote ainda se chama `br.leo.opengearvr`, o nome inicial do projeto.
 Se o VRApp deu uma segunda vida ao seu Gear VR, você pode me pagar um café:
 [buymeacoffee.com/biasolileonardo](https://buymeacoffee.com/biasolileonardo)
 
+## Licença
+
+[Apache 2.0](LICENSE). Ao redistribuir, mantenha a licença e os avisos do arquivo [NOTICE](NOTICE).
+
 ## Créditos
 
 As experiências foram recriadas do zero, inspiradas em
