@@ -1,5 +1,7 @@
 # VRApp
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/biasolileonardo)
+
 App próprio para voltar a usar o **Samsung Gear VR** em um celular que perdeu o suporte oficial.
 No Android 12 (One UI 4) o serviço do Gear VR é só um aviso de fim de suporte. O VRApp não
 depende dele, nem dos apps da Oculus, nem de root.
@@ -94,6 +96,11 @@ O pacote ainda se chama `br.leo.opengearvr`, o nome inicial do projeto.
 - Não roda os aplicativos originais do Gear VR.
 - Na realidade aumentada as duas vistas usam a mesma câmera, sem profundidade 3D. Ande com
   cuidado usando o headset.
+
+## Apoie o projeto
+
+Se o VRApp deu uma segunda vida ao seu Gear VR, você pode me pagar um café:
+[buymeacoffee.com/biasolileonardo](https://buymeacoffee.com/biasolileonardo)
 
 ## Créditos
 
